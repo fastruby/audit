@@ -53,6 +53,45 @@ Also run before opening a PR:
     bundle exec rubocop
     bundle exec reek
 
+## JSON API
+
+You can upload a `Gemfile.lock` and get the bundler-audit report back as JSON. Every JSON request needs an `X-API-Key` header matching one of the keys in the `API_KEYS` environment variable (comma-separated). If `API_KEYS` is empty, all JSON requests get a `401`.
+
+Upload a lockfile (returns `201` with the report, or `422` with `errors`):
+
+```bash
+curl -F "gemfile[file]=@Gemfile.lock" \
+     -H "X-API-Key: <your-api-key>" \
+     https://audit.fastruby.io/gemfiles.json
+```
+
+Fetch an existing report:
+
+```bash
+curl -H "X-API-Key: <your-api-key>" https://audit.fastruby.io/gemfiles/ABCD1234.json
+```
+
+Both return:
+
+```json
+{
+  "id": "ABCD1234",
+  "vulnerabilities_count": 1,
+  "warnings": [],
+  "advisories": [
+    {
+      "label": "rack@2.0.1",
+      "name": "rack",
+      "version": "2.0.1",
+      "id": "CVE-...",
+      "url": "https://...",
+      "title": "...",
+      "description": "..."
+    }
+  ]
+}
+```
+
 ## Dual-boot Rails upgrades
 
 This app uses the [`next_rails`](https://github.com/fastruby/next_rails) dual-boot pattern to upgrade Rails one minor version at a time. `Gemfile.next` is a symlink to `Gemfile`; the `if next?` check in `Gemfile` switches the Rails constraint when Bundler is invoked with `BUNDLE_GEMFILE=Gemfile.next` (e.g. `web_next` above, or CI).
