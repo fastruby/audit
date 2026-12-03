@@ -1,6 +1,15 @@
 require "test_helper"
 
 class GemfilesControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @original_api_keys = Rails.configuration.x.api_keys
+    Rails.configuration.x.api_keys = %w[other secret]
+  end
+
+  teardown do
+    Rails.configuration.x.api_keys = @original_api_keys
+  end
+
   test "create with an empty file sets an error message in flash" do
     post gemfiles_path
 
@@ -43,5 +52,95 @@ class GemfilesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "application/pdf", response.content_type
     assert response.body.start_with?("%PDF")
+  end
+
+  test "JSON create without an API key returns 401" do
+    post gemfiles_path(format: :json), params: {gemfile: {file: gemfile_lock_upload}}
+
+    assert_response :unauthorized
+    assert_equal({"error" => "Unauthorized"}, response.parsed_body)
+  end
+
+  test "JSON create with an API key that isn't allowed returns 401" do
+    post gemfiles_path(format: :json), params: {gemfile: {file: gemfile_lock_upload}},
+                                       headers: {"X-API-Key" => "wrong"}
+
+    assert_response :unauthorized
+  end
+
+  test "JSON create returns 401 when no API keys are configured" do
+    Rails.configuration.x.api_keys = []
+
+    post gemfiles_path(format: :json), params: {gemfile: {file: gemfile_lock_upload}},
+                                       headers: {"X-API-Key" => ""}
+
+    assert_response :unauthorized
+  end
+
+  test "JSON create with an allowed API key returns the report" do
+    assert_difference("Gemfile.count") do
+      post gemfiles_path(format: :json), params: {gemfile: {file: gemfile_lock_upload}},
+                                         headers: {"X-API-Key" => "secret"}
+    end
+
+    assert_response :created
+    body = response.parsed_body
+    gemfile = Gemfile.last
+    assert_equal gemfile.alpha_id, body["id"]
+    assert_equal gemfile_url(id: gemfile.alpha_id, format: :json), response.location
+    assert_kind_of Array, body["advisories"]
+    assert_kind_of Array, body["warnings"]
+    assert_equal body["advisories"].size + body["warnings"].size, body["vulnerabilities_count"]
+  end
+
+  test "JSON create with an Accept header and no CSRF token works" do
+    ActionController::Base.allow_forgery_protection = true
+    post gemfiles_path, params: {gemfile: {file: gemfile_lock_upload}},
+                        headers: {"X-API-Key" => "secret", "Accept" => "application/json"}
+
+    assert_response :created
+  ensure
+    ActionController::Base.allow_forgery_protection = false
+  end
+
+  test "JSON create with an invalid file returns 422 with errors" do
+    post gemfiles_path(format: :json),
+         params: {gemfile: {file: fixture_file_upload(Rails.root.join("test/fixtures/files/corrupt.lock"))}},
+         headers: {"X-API-Key" => "secret"}
+
+    assert_response :unprocessable_content
+    assert_includes response.parsed_body["errors"], "File is invalid"
+  end
+
+  test "JSON show without an API key returns 401" do
+    gemfile = Gemfile.create(file: File.new(Rails.root.join("test/fixtures/files/Gemfile.lock")))
+
+    get gemfile_path(id: gemfile.alpha_id, format: :json)
+
+    assert_response :unauthorized
+  end
+
+  test "JSON show with an allowed API key returns the report" do
+    gemfile = Gemfile.create(file: File.new(Rails.root.join("test/fixtures/files/Gemfile.lock")))
+
+    get gemfile_path(id: gemfile.alpha_id, format: :json), headers: {"X-API-Key" => "secret"}
+
+    assert_response :success
+    assert_equal gemfile.alpha_id, response.parsed_body["id"]
+    assert_kind_of Array, response.parsed_body["advisories"]
+  end
+
+  test "HTML show still works without an API key" do
+    gemfile = Gemfile.create(file: File.new(Rails.root.join("test/fixtures/files/Gemfile.lock")))
+
+    get gemfile_path(id: gemfile.alpha_id)
+
+    assert_response :success
+  end
+
+  private
+
+  def gemfile_lock_upload
+    fixture_file_upload(Rails.root.join("test/fixtures/files/Gemfile.lock"))
   end
 end
