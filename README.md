@@ -55,7 +55,13 @@ Also run before opening a PR:
 
 ## JSON API
 
-You can upload a `Gemfile.lock` and get the bundler-audit report back as JSON. Every JSON request needs an `X-API-Key` header matching one of the keys in the `API_KEYS` environment variable (comma-separated). If `API_KEYS` is empty, all JSON requests get a `401`.
+You can upload a `Gemfile.lock` and get the bundler-audit report back as JSON. Every JSON request needs an `X-API-Key` header matching the `value` of a row in the `api_keys` table. Otherwise it gets a `401`.
+
+To create a key, give it a name and a value is generated for you:
+
+```ruby
+ApiKey.create!(name: "Acme").value
+```
 
 Upload a lockfile (returns `201` with the report, or `422` with `errors`):
 

@@ -58,12 +58,9 @@ class GemfilesController < ApplicationController
   end
 
   def authenticate_api_key
-    api_key = request.headers[API_KEY_HEADER].to_s
-    allowed = Rails.configuration.x.api_keys.any? do |key|
-      ActiveSupport::SecurityUtils.secure_compare(key, api_key)
-    end
+    return if ApiKey.valid_key?(request.headers[API_KEY_HEADER])
 
-    render json: {error: "Unauthorized"}, status: :unauthorized unless allowed
+    render json: {error: "Unauthorized"}, status: :unauthorized
   end
 
   def report_json(file, vulnerabilities)

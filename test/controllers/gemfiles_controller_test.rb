@@ -2,12 +2,8 @@ require "test_helper"
 
 class GemfilesControllerTest < ActionDispatch::IntegrationTest
   setup do
-    @original_api_keys = Rails.configuration.x.api_keys
-    Rails.configuration.x.api_keys = %w[other secret]
-  end
-
-  teardown do
-    Rails.configuration.x.api_keys = @original_api_keys
+    ApiKey.create!(name: "Other", value: "other")
+    ApiKey.create!(name: "Test", value: "secret")
   end
 
   test "create with an empty file sets an error message in flash" do
@@ -68,9 +64,7 @@ class GemfilesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
-  test "JSON create returns 401 when no API keys are configured" do
-    Rails.configuration.x.api_keys = []
-
+  test "JSON create with an empty API key returns 401" do
     post gemfiles_path(format: :json), params: {gemfile: {file: gemfile_lock_upload}},
                                        headers: {"X-API-Key" => ""}
 
