@@ -70,7 +70,8 @@ class GemfilesController < ApplicationController
     {
       id: file.alpha_id,
       vulnerabilities_count: vulnerabilities_count(vulnerabilities),
-      **vulnerabilities
+      **vulnerabilities,
+      advisory_database: BundlerAuditDatabasePreparer.revision
     }
   end
 

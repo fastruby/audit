@@ -83,14 +83,30 @@ Both return:
       "label": "rack@2.0.1",
       "name": "rack",
       "version": "2.0.1",
-      "id": "CVE-...",
+      "id": "CVE-2024-47887",
+      "cve_id": "CVE-2024-47887",
+      "ghsa_id": "GHSA-vfg9-r3fq-jvx4",
       "url": "https://...",
       "title": "...",
-      "description": "..."
+      "description": "...",
+      "criticality": "medium",
+      "cvss_v2": null,
+      "cvss_v3": 6.6,
+      "date": "2024-10-15",
+      "patched_versions": ["~> 7.1.4, >= 7.1.4.1", ">= 7.2.1.1"],
+      "unaffected_versions": []
     }
-  ]
+  ],
+  "advisory_database": {
+    "commit_id": "0123456789abcdef0123456789abcdef01234567",
+    "committed_at": "2026-12-01T10:00:00-05:00"
+  }
 }
 ```
+
+`id` is the advisory's file name in [ruby-advisory-db](https://github.com/rubysec/ruby-advisory-db), usually its CVE or GHSA id; `cve_id` and `ghsa_id` are `null` when the advisory doesn't have one. `criticality` comes from the CVSS score (`none`, `low`, `medium`, `high` or `critical`), and is `null` without one.
+
+`advisory_database` is the ruby-advisory-db commit the report was checked against (`null` if the database is missing). When it changes, a lockfile that was clean before may not be anymore. Each process updates the database at boot, and again before a scan once the last update is an hour old.
 
 ## Dual-boot Rails upgrades
 

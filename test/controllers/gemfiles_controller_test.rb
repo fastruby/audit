@@ -130,6 +130,17 @@ class GemfilesControllerTest < ActionDispatch::IntegrationTest
     assert_kind_of Array, response.parsed_body["advisories"]
   end
 
+  test "JSON reports say which advisory database they were checked against" do
+    gemfile = Gemfile.create(file: File.new(Rails.root.join("test/fixtures/files/Gemfile.lock")))
+    revision = {commit_id: "0123456789abcdef0123456789abcdef01234567", committed_at: "2026-12-01T10:00:00-05:00"}
+
+    BundlerAuditDatabasePreparer.stub :revision, revision do
+      get gemfile_path(id: gemfile.alpha_id, format: :json), headers: {"X-API-Key" => "secret"}
+    end
+
+    assert_equal revision.stringify_keys, response.parsed_body["advisory_database"]
+  end
+
   test "HTML show still works without an API key" do
     gemfile = Gemfile.create(file: File.new(Rails.root.join("test/fixtures/files/Gemfile.lock")))
 
