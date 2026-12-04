@@ -18,8 +18,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_025827) do
     t.datetime "created_at", null: false
     t.string "name", null: false
     t.datetime "updated_at", null: false
-    t.string "value", null: false
-    t.index ["value"], name: "index_api_keys_on_value", unique: true
+    t.string "value_digest", null: false
+    t.index ["value_digest"], name: "index_api_keys_on_value_digest", unique: true
   end
 
   create_table "gemfiles", force: :cascade do |t|
