@@ -28,15 +28,7 @@ class Gemfile < ApplicationRecord
       when Bundler::Audit::Results::InsecureSource
         @result[:warnings] << "Insecure Source URI found: #{result.source}"
       when Bundler::Audit::Results::UnpatchedGem
-        @result[:advisories] << {
-          label: "#{result.gem.name}@#{result.gem.version.to_s}",
-          name: result.gem.name,
-          version: result.gem.version.to_s,
-          id: result.advisory.id,
-          url: result.advisory.url,
-          title: result.advisory.title,
-          description: result.advisory.description
-        }
+        @result[:advisories] << advisory_attributes(result.gem, result.advisory)
       end
     end
 
@@ -66,6 +58,7 @@ class Gemfile < ApplicationRecord
   end
 
   def scanner
+    BundlerAuditDatabasePreparer.refresh_if_stale
     Bundler::Audit::Scanner.new(
       File.dirname(temp_file.path),
       File.basename(temp_file.path)
@@ -73,6 +66,32 @@ class Gemfile < ApplicationRecord
   end
 
   private
+
+  # id is the advisory's file name in ruby-advisory-db, usually its CVE or
+  # GHSA id, but not always: cve_id and ghsa_id say which ids it has. The
+  # versions are requirements, like ">= 7.1.5".
+  # :reek:FeatureEnvy
+  def advisory_attributes(gem, advisory)
+    name = gem.name
+    version = gem.version.to_s
+    {
+      label: "#{name}@#{version}",
+      name: name,
+      version: version,
+      id: advisory.id,
+      cve_id: advisory.cve_id,
+      ghsa_id: advisory.ghsa_id,
+      url: advisory.url,
+      title: advisory.title,
+      description: advisory.description,
+      criticality: advisory.criticality&.to_s,
+      cvss_v2: advisory.cvss_v2,
+      cvss_v3: advisory.cvss_v3,
+      date: advisory.date&.iso8601,
+      patched_versions: Array(advisory.patched_versions).map(&:to_s),
+      unaffected_versions: Array(advisory.unaffected_versions).map(&:to_s)
+    }
+  end
 
   def generate_alpha_id
     return if alpha_id.present?

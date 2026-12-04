@@ -53,6 +53,69 @@ Also run before opening a PR:
     bundle exec rubocop
     bundle exec reek
 
+## JSON API
+
+You can upload a `Gemfile.lock` and get the bundler-audit report back as JSON. Every JSON request needs an `X-API-Key` header matching a key in the `api_keys` table. Otherwise it gets a `401`.
+
+The table only stores a name and a SHA-256 digest of each key, so you can only see a key right when you create it. Give it a name and the key is generated for you:
+
+```ruby
+ApiKey.create!(name: "Acme").value
+```
+
+Copy it then. If it's lost, create a new key and delete the old row.
+
+Upload a lockfile (returns `201` with the report, or `422` with `errors`):
+
+```bash
+curl -F "gemfile[file]=@Gemfile.lock" \
+     -H "X-API-Key: <your-api-key>" \
+     https://audit.fastruby.io/gemfiles.json
+```
+
+Fetch an existing report:
+
+```bash
+curl -H "X-API-Key: <your-api-key>" https://audit.fastruby.io/gemfiles/ABCD1234.json
+```
+
+Both return:
+
+```json
+{
+  "id": "ABCD1234",
+  "vulnerabilities_count": 1,
+  "warnings": [],
+  "advisories": [
+    {
+      "label": "rack@2.0.1",
+      "name": "rack",
+      "version": "2.0.1",
+      "id": "CVE-2024-47887",
+      "cve_id": "CVE-2024-47887",
+      "ghsa_id": "GHSA-vfg9-r3fq-jvx4",
+      "url": "https://...",
+      "title": "...",
+      "description": "...",
+      "criticality": "medium",
+      "cvss_v2": null,
+      "cvss_v3": 6.6,
+      "date": "2024-10-15",
+      "patched_versions": ["~> 7.1.4, >= 7.1.4.1", ">= 7.2.1.1"],
+      "unaffected_versions": []
+    }
+  ],
+  "advisory_database": {
+    "commit_id": "0123456789abcdef0123456789abcdef01234567",
+    "committed_at": "2026-12-01T10:00:00-05:00"
+  }
+}
+```
+
+`id` is the advisory's file name in [ruby-advisory-db](https://github.com/rubysec/ruby-advisory-db), usually its CVE or GHSA id; `cve_id` and `ghsa_id` are `null` when the advisory doesn't have one. `criticality` comes from the CVSS score (`none`, `low`, `medium`, `high` or `critical`), and is `null` without one.
+
+`advisory_database` is the ruby-advisory-db commit the report was checked against (`null` if the database is missing). When it changes, a lockfile that was clean before may not be anymore. Each process updates the database at boot, and again before a scan once the last update is an hour old.
+
 ## Dual-boot Rails upgrades
 
 This app uses the [`next_rails`](https://github.com/fastruby/next_rails) dual-boot pattern to upgrade Rails one minor version at a time. `Gemfile.next` is a symlink to `Gemfile`; the `if next?` check in `Gemfile` switches the Rails constraint when Bundler is invoked with `BUNDLE_GEMFILE=Gemfile.next` (e.g. `web_next` above, or CI).
