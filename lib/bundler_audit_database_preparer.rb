@@ -59,8 +59,11 @@ module BundlerAuditDatabasePreparer
     @lock.with_read_lock { yield revision(path: path) }
   end
 
-  def self.download(path)
-    output = git(File.dirname(path), "clone", "--quiet", Bundler::Audit::Database::URL, path, timeout: CLONE_TIMEOUT)
+  # git -C needs the parent directory to exist.
+  def self.download(path, url: Bundler::Audit::Database::URL)
+    parent = File.dirname(path)
+    FileUtils.mkdir_p(parent)
+    output = git(parent, "clone", "--quiet", url, path, timeout: CLONE_TIMEOUT)
     return if output.success
 
     raise Bundler::Audit::Database::DownloadFailed, "failed to download #{path.inspect}: #{output.error}"

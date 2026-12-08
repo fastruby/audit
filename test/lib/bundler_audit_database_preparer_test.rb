@@ -118,6 +118,19 @@ class BundlerAuditDatabasePreparerTest < ActiveSupport::TestCase
     end
   end
 
+  test "download clones into a parent directory that doesn't exist yet" do
+    Dir.mktmpdir do |dir|
+      origin = File.join(dir, "origin")
+      git(dir, "init", "--quiet", "-b", "master", origin)
+      commit(origin, "first")
+      database = File.join(dir, ".local", "share", "ruby-advisory-db")
+
+      BundlerAuditDatabasePreparer.download(database, url: origin)
+
+      assert_equal git(origin, "rev-parse", "HEAD"), BundlerAuditDatabasePreparer.revision(path: database)[:commit_id]
+    end
+  end
+
   test "update and revision leave a database that isn't a git checkout alone, even inside another repository" do
     Dir.mktmpdir do |dir|
       git(dir, "init", "--quiet")
