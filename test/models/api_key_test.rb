@@ -15,6 +15,13 @@ class ApiKeyTest < ActiveSupport::TestCase
     assert_nil ApiKey.find(api_key.id).value
   end
 
+  test "generates a value when given a blank one" do
+    api_key = ApiKey.create!(name: "Acme", value: nil)
+
+    assert_predicate api_key.value, :present?
+    assert_equal ApiKey.digest(api_key.value), api_key.value_digest
+  end
+
   test "requires a name" do
     assert_not ApiKey.new.valid?
   end

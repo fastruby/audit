@@ -20,19 +20,14 @@ class Gemfile < ApplicationRecord
   # do_not_validate_attachment_file_type :avatar
   # validates_attachment_content_type :file, content_type: /\Aimage\/.*\z/
 
+  # The ruby-advisory-db revision the last check_with_bundler_audit used.
+  attr_reader :advisory_database
+
   def check_with_bundler_audit
-    @result = {warnings: [], advisories: []}
-
-    scanner.scan do |result|
-      case result
-      when Bundler::Audit::Results::InsecureSource
-        @result[:warnings] << "Insecure Source URI found: #{result.source}"
-      when Bundler::Audit::Results::UnpatchedGem
-        @result[:advisories] << advisory_attributes(result.gem, result.advisory)
-      end
+    BundlerAuditDatabasePreparer.with_database do |revision|
+      @advisory_database = revision
+      scan
     end
-
-    @result
   end
 
   def extract_dir_from(file)
@@ -58,7 +53,6 @@ class Gemfile < ApplicationRecord
   end
 
   def scanner
-    BundlerAuditDatabasePreparer.refresh_if_stale
     Bundler::Audit::Scanner.new(
       File.dirname(temp_file.path),
       File.basename(temp_file.path)
@@ -66,6 +60,22 @@ class Gemfile < ApplicationRecord
   end
 
   private
+
+  def scan
+    @result = {warnings: [], advisories: []}
+
+    scanner.scan do |result|
+      case result
+      when Bundler::Audit::Results::InsecureSource
+        @result[:warnings] << "Insecure Source URI found: #{result.source}"
+      when Bundler::Audit::Results::UnpatchedGem
+        @result[:advisories] << advisory_attributes(result.gem, result.advisory)
+      end
+    end
+
+    @result
+  end
+
 
   # id is the advisory's file name in ruby-advisory-db, usually its CVE or
   # GHSA id, but not always: cve_id and ghsa_id say which ids it has. The
