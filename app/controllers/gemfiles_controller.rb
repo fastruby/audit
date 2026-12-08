@@ -5,6 +5,7 @@ class GemfilesController < ApplicationController
   # no CSRF token to check. Browsers can't set the API key header cross-site.
   skip_forgery_protection if: :json_request?
   before_action :authenticate_api_key, if: :json_request?
+  rescue_from ActiveRecord::RecordNotFound, with: :not_found
 
   def create
     @file = Gemfile.new(gemfile_params)
@@ -13,7 +14,7 @@ class GemfilesController < ApplicationController
       if @file.save
         format.html { redirect_to gemfile_path(id: @file.alpha_id) }
         format.json do
-          render json: report_json(@file, @file.check_with_bundler_audit), status: :created,
+          render json: report_json(check_or_discard), status: :created,
                  location: gemfile_url(id: @file.alpha_id, format: :json)
         end
       else
@@ -34,10 +35,10 @@ class GemfilesController < ApplicationController
     render_vulnerabilities(@file)
 
     @alpha_id = @file.alpha_id
-    
+
     respond_to do |format|
       format.html
-      format.json { render json: report_json(@file, @vulnerabilities) }
+      format.json { render json: report_json(@vulnerabilities) }
       format.pdf do
         render pdf: "vulnerabilities_list",
                template: "gemfiles/show",
@@ -53,8 +54,11 @@ class GemfilesController < ApplicationController
     params.permit(gemfile: [:file])[:gemfile]
   end
 
+  # Any request that could get JSON back, not just one that asks for it first:
+  # respond_to picks the first type the action supports, so a request that
+  # accepts XML first and JSON second still gets JSON.
   def json_request?
-    request.format.json?
+    request.formats.include?(Mime[:json])
   end
 
   def authenticate_api_key
@@ -63,12 +67,27 @@ class GemfilesController < ApplicationController
     render json: {error: "Unauthorized"}, status: :unauthorized
   end
 
-  def report_json(file, vulnerabilities)
+  def not_found(error)
+    raise error unless json_request?
+
+    render json: {error: "Not found"}, status: :not_found
+  end
+
+  # A JSON client that gets an error has no id to fetch the report by, and
+  # will upload again, so don't keep an upload the scan failed on.
+  def check_or_discard
+    @file.check_with_bundler_audit
+  rescue StandardError
+    @file.destroy
+    raise
+  end
+
+  def report_json(vulnerabilities)
     {
-      id: file.alpha_id,
+      id: @file.alpha_id,
       vulnerabilities_count: vulnerabilities_count(vulnerabilities),
       **vulnerabilities,
-      advisory_database: BundlerAuditDatabasePreparer.revision
+      advisory_database: @file.advisory_database
     }
   end
 

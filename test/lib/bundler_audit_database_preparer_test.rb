@@ -18,7 +18,7 @@ class BundlerAuditDatabasePreparerTest < ActiveSupport::TestCase
   test "downloads the database when the directory does not exist" do
     logger = FakeLogger.new
 
-    Bundler::Audit::Database.stub :download, ->(path:, quiet:) { FileUtils.mkdir_p(path) } do
+    BundlerAuditDatabasePreparer.stub :download, ->(path) { FileUtils.mkdir_p(path) } do
       Dir.mktmpdir do |dir|
         path = File.join(dir, "ruby-advisory-db")
 
@@ -47,7 +47,7 @@ class BundlerAuditDatabasePreparerTest < ActiveSupport::TestCase
   test "logs, but does not raise, when the download fails" do
     logger = FakeLogger.new
 
-    Bundler::Audit::Database.stub :download, ->(path:, quiet:) { raise Bundler::Audit::Database::DownloadFailed, "boom" } do
+    BundlerAuditDatabasePreparer.stub :download, ->(path) { raise Bundler::Audit::Database::DownloadFailed, "boom" } do
       Dir.mktmpdir do |dir|
         path = File.join(dir, "ruby-advisory-db")
 
@@ -109,9 +109,38 @@ class BundlerAuditDatabasePreparerTest < ActiveSupport::TestCase
     end
   end
 
-  test "update raises when the pull fails" do
+  test "update raises with git's error when the pull fails" do
     Dir.mktmpdir do |path|
-      assert_raises(Bundler::Audit::Database::UpdateFailed) { BundlerAuditDatabasePreparer.update(path) }
+      git(path, "init", "--quiet")
+
+      error = assert_raises(Bundler::Audit::Database::UpdateFailed) { BundlerAuditDatabasePreparer.update(path) }
+      assert_match(/failed to update .*: fatal: .*origin/m, error.message)
+    end
+  end
+
+  test "update and revision leave a database that isn't a git checkout alone, even inside another repository" do
+    Dir.mktmpdir do |dir|
+      git(dir, "init", "--quiet")
+      commit(dir, "outer")
+      database = File.join(dir, "ruby-advisory-db")
+      FileUtils.mkdir_p(database)
+
+      assert_nil BundlerAuditDatabasePreparer.update(database)
+      assert_nil BundlerAuditDatabasePreparer.revision(path: database)
+    end
+  end
+
+  test "git gives up when it takes longer than the timeout" do
+    Dir.mktmpdir do |dir|
+      git(dir, "init", "--quiet")
+      git(dir, "config", "alias.hang", "!sleep 5")
+
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      output = BundlerAuditDatabasePreparer.send(:git, dir, "hang", timeout: 0.2)
+
+      assert_not output.success
+      assert_equal "git hang timed out after 0.2s", output.error
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2
     end
   end
 
@@ -119,6 +148,46 @@ class BundlerAuditDatabasePreparerTest < ActiveSupport::TestCase
     Dir.mktmpdir do |dir|
       assert_nil BundlerAuditDatabasePreparer.revision(path: File.join(dir, "missing"))
     end
+  end
+
+  test "with_database yields the revision the scan reads" do
+    revision = {commit_id: "abc", committed_at: "2026-12-01T10:00:00-05:00"}
+
+    BundlerAuditDatabasePreparer.stub :refresh_if_stale, nil do
+      BundlerAuditDatabasePreparer.stub :revision, revision do
+        assert_equal revision, BundlerAuditDatabasePreparer.with_database { |yielded| yielded }
+      end
+    end
+  end
+
+  test "an update waits for scans that are reading the database" do
+    events = Queue.new
+    scanning = Queue.new
+    finish_scan = Queue.new
+
+    Dir.mktmpdir do |path|
+      BundlerAuditDatabasePreparer.stub :update, ->(_path) { events << :updated } do
+        BundlerAuditDatabasePreparer.stub :refresh_if_stale, nil do
+          scan = Thread.new do
+            BundlerAuditDatabasePreparer.with_database(path: path) do
+              scanning << true
+              finish_scan.pop
+              events << :scanned
+            end
+          end
+          scanning.pop
+
+          update = Thread.new { BundlerAuditDatabasePreparer.call(path: path, logger: FakeLogger.new) }
+          sleep 0.1
+          assert events.empty?, "the update ran while a scan was reading the database"
+
+          finish_scan << true
+          [scan, update].each(&:join)
+        end
+      end
+    end
+
+    assert_equal [:scanned, :updated], Array.new(events.size) { events.pop }
   end
 
   private
