@@ -135,6 +135,34 @@ class GemfilesControllerTest < ActionDispatch::IntegrationTest
     assert_equal revision.stringify_keys, response.parsed_body["advisory_database"]
   end
 
+  test "JSON show with an unknown id returns a JSON 404" do
+    get gemfile_path(id: "ZZZZZZZZ", format: :json), headers: {"X-API-Key" => "secret"}
+
+    assert_response :not_found
+    assert_equal({"error" => "Not found"}, response.parsed_body)
+  end
+
+  test "JSON create doesn't keep the upload when the scan fails" do
+    failing_check = ->(*) { raise ArgumentError, "ruby-advisory-db is not a directory" }
+
+    BundlerAuditDatabasePreparer.stub :with_database, failing_check do
+      assert_no_difference "Gemfile.count" do
+        assert_raises(ArgumentError) do
+          post gemfiles_path(format: :json), params: {gemfile: {file: gemfile_lock_upload}}, headers: {"X-API-Key" => "secret"}
+        end
+      end
+    end
+  end
+
+  test "JSON show needs an API key even when JSON isn't the first type the client accepts" do
+    gemfile = Gemfile.create(file: File.new(Rails.root.join("test/fixtures/files/Gemfile.lock")))
+
+    get gemfile_path(id: gemfile.alpha_id), headers: {"Accept" => "application/xml, application/json"}
+
+    assert_response :unauthorized
+    assert_equal({"error" => "Unauthorized"}, response.parsed_body)
+  end
+
   test "HTML show still works without an API key" do
     gemfile = Gemfile.create(file: File.new(Rails.root.join("test/fixtures/files/Gemfile.lock")))
 

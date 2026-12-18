@@ -20,7 +20,7 @@ class ApiKey < ApplicationRecord
 
   def value=(value)
     @value = value
-    self.value_digest = self.class.digest(value)
+    self.value_digest = (self.class.digest(value) if value.present?)
   end
 
   private
