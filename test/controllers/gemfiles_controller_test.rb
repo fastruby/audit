@@ -19,6 +19,17 @@ class GemfilesControllerTest < ActionDispatch::IntegrationTest
     assert_includes flash[:error], "File content type is invalid"
   end
 
+  test "create with a file that isn't a lockfile redirects to the homepage without saving it" do
+    file_upload = fixture_file_upload("junk.lock", "text/plain")
+
+    assert_no_difference "Gemfile.count" do
+      post gemfiles_path, params: {gemfile: {file: file_upload}}
+    end
+
+    assert_redirected_to root_path
+    assert_equal "File is not a valid Gemfile.lock", flash[:error]
+  end
+
   test "show with a numeric id raises RecordNotFound since lookup is by alpha_id" do
     gemfile = Gemfile.create(file: File.new(Rails.root.join("test/fixtures/files/Gemfile.lock")))
 

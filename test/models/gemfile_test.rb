@@ -42,6 +42,30 @@ class GemfileTest < ActiveSupport::TestCase
     end
   end
 
+  test "a file that isn't a lockfile makes the record invalid" do
+    gemfile = Gemfile.new(file: File.new(Rails.root.join("test/fixtures/files/junk.lock")))
+
+    assert_not gemfile.valid?
+    assert_equal ["File is not a valid Gemfile.lock"], gemfile.errors.full_messages
+  end
+
+  test "a lockfile with merge conflicts makes the record invalid" do
+    gemfile = Gemfile.new(file: File.new(Rails.root.join("test/fixtures/files/conflicted.lock")))
+
+    assert_not gemfile.valid?
+    assert_equal ["File is not a valid Gemfile.lock"], gemfile.errors.full_messages
+  end
+
+  test "a saved record stays valid without reading its file again" do
+    gemfile = Gemfile.create!(file: valid_file)
+
+    reloaded = Gemfile.find(gemfile.id)
+
+    File.stub :read, ->(*) { flunk "read the stored file" } do
+      assert reloaded.valid?
+    end
+  end
+
   test "temp_file fetches the attachment via URI.open when the URL is protocol-relative" do
     gemfile = Gemfile.new(file: valid_file)
     assert gemfile.save
