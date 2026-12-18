@@ -127,4 +127,29 @@ class GemfileTest < ActiveSupport::TestCase
       assert_equal "Custom Description", last_advisory[:description]
     end
   end
+
+  test "check_with_bundler_audit returns what the advisory says about the gem" do
+    advisory = Bundler::Audit::Advisory.new(
+      "/db/gems/actionpack/CVE-2024-47887.yml", "CVE-2024-47887", "https://github.com/advisories/GHSA-vfg9-r3fq-jvx4",
+      "Possible ReDoS vulnerability", Date.new(2024, 10, 15), "Description", nil, 6.6, "2024-47887", nil,
+      "vfg9-r3fq-jvx4", [Gem::Requirement.new("< 4.0.0")], [Gem::Requirement.new("~> 7.1.4", ">= 7.1.4.1"), Gem::Requirement.new(">= 7.2.1.1")]
+    )
+    unpatched = Bundler::Audit::Results::UnpatchedGem.new(OpenStruct.new(name: "actionpack", version: Gem::Version.new("7.1.3")), advisory)
+
+    stub_scanner([unpatched]) do
+      gemfile = Gemfile.new(file: valid_file)
+      assert gemfile.save
+
+      assert_equal(
+        {
+          label: "actionpack@7.1.3", name: "actionpack", version: "7.1.3", id: "CVE-2024-47887",
+          cve_id: "CVE-2024-47887", ghsa_id: "GHSA-vfg9-r3fq-jvx4", url: "https://github.com/advisories/GHSA-vfg9-r3fq-jvx4",
+          title: "Possible ReDoS vulnerability", description: "Description", criticality: "medium",
+          cvss_v2: nil, cvss_v3: 6.6, date: "2024-10-15",
+          patched_versions: ["~> 7.1.4, >= 7.1.4.1", ">= 7.2.1.1"], unaffected_versions: ["< 4.0.0"]
+        },
+        gemfile.check_with_bundler_audit[:advisories].sole
+      )
+    end
+  end
 end

@@ -12,6 +12,7 @@ detectors:
     exclude:
     - Gemfile#check_with_bundler_audit
     - CreateGemfiles#change
+    - CreateApiKeys#change
   InstanceVariableAssumption:
     exclude:
     - GemfilesController
@@ -38,6 +39,8 @@ detectors:
     - BundlerAuditScannerStub
     - CreateGemfiles
     - AddAlphaIdToGemfiles
+    - CreateApiKeys
+    - ApiKeyTest
     - BundlerAuditDatabasePreparerTest
     - BundlerAuditDatabasePreparerTest::FakeLogger
   TooManyInstanceVariables:
@@ -53,6 +56,7 @@ detectors:
     exclude:
     - BundlerAuditScannerStub#scan
     - CreateGemfiles#change
+    - CreateApiKeys#change
   UtilityFunction:
     exclude:
     - GemfilesController#vulnerabilities_count
