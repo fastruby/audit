@@ -22,27 +22,14 @@ class Gemfile < ApplicationRecord
   # do_not_validate_attachment_file_type :avatar
   # validates_attachment_content_type :file, content_type: /\Aimage\/.*\z/
 
+  # The ruby-advisory-db revision the last check_with_bundler_audit used.
+  attr_reader :advisory_database
+
   def check_with_bundler_audit
-    @result = {warnings: [], advisories: []}
-
-    scanner.scan do |result|
-      case result
-      when Bundler::Audit::Results::InsecureSource
-        @result[:warnings] << "Insecure Source URI found: #{result.source}"
-      when Bundler::Audit::Results::UnpatchedGem
-        @result[:advisories] << {
-          label: "#{result.gem.name}@#{result.gem.version.to_s}",
-          name: result.gem.name,
-          version: result.gem.version.to_s,
-          id: result.advisory.id,
-          url: result.advisory.url,
-          title: result.advisory.title,
-          description: result.advisory.description
-        }
-      end
+    BundlerAuditDatabasePreparer.with_database do |revision|
+      @advisory_database = revision
+      scan
     end
-
-    @result
   end
 
   def extract_dir_from(file)
@@ -76,6 +63,46 @@ class Gemfile < ApplicationRecord
 
   private
 
+  def scan
+    @result = {warnings: [], advisories: []}
+
+    scanner.scan do |result|
+      case result
+      when Bundler::Audit::Results::InsecureSource
+        @result[:warnings] << "Insecure Source URI found: #{result.source}"
+      when Bundler::Audit::Results::UnpatchedGem
+        @result[:advisories] << advisory_attributes(result.gem, result.advisory)
+      end
+    end
+
+    @result
+  end
+
+
+  # id is the advisory's file name in ruby-advisory-db, usually its CVE or
+  # GHSA id, but not always: cve_id and ghsa_id say which ids it has. The
+  # versions are requirements, like ">= 7.1.5".
+  # :reek:FeatureEnvy
+  def advisory_attributes(gem, advisory)
+    name = gem.name
+    version = gem.version.to_s
+    {
+      label: "#{name}@#{version}",
+      name: name,
+      version: version,
+      id: advisory.id,
+      cve_id: advisory.cve_id,
+      ghsa_id: advisory.ghsa_id,
+      url: advisory.url,
+      title: advisory.title,
+      description: advisory.description,
+      criticality: advisory.criticality&.to_s,
+      cvss_v2: advisory.cvss_v2,
+      cvss_v3: advisory.cvss_v3,
+      date: advisory.date&.iso8601,
+      patched_versions: Array(advisory.patched_versions).map(&:to_s),
+      unaffected_versions: Array(advisory.unaffected_versions).map(&:to_s)
+    }
   def file_must_be_a_lockfile
     return if staged_lockfile_has_sources?
 
