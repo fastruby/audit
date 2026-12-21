@@ -12,6 +12,8 @@ class Gemfile < ApplicationRecord
   # Validate filename
   validates_attachment_file_name :file, matches: [/lock\Z/]
 
+  validate :file_must_be_a_lockfile, if: -> { file.staged? && errors.empty? }
+
   validates :alpha_id, uniqueness: true
 
   before_validation :generate_alpha_id, on: :create
@@ -73,6 +75,19 @@ class Gemfile < ApplicationRecord
   end
 
   private
+
+  def file_must_be_a_lockfile
+    return if staged_lockfile_has_sources?
+
+    errors.add(:file, "is not a valid Gemfile.lock")
+  end
+
+  def staged_lockfile_has_sources?
+    contents = File.read(file.staged_path)
+    Bundler.ui.silence { Bundler::LockfileParser.new(contents).sources.any? }
+  rescue Bundler::LockfileError
+    false
+  end
 
   def generate_alpha_id
     return if alpha_id.present?
